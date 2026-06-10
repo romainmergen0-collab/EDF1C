@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cafés & Énergies — France rurale</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Georgia', serif; background: #1a1a1a; color: #f0ece3; height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    padding: 12px 20px;
+    background: #1a1a1a;
+    border-bottom: 1px solid #2e2e2e;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .title-block h1 { font-size: 1rem; font-weight: normal; letter-spacing: 0.03em; }
+  .title-block p { font-size: 0.68rem; color: #666; font-family: 'Helvetica Neue', sans-serif; margin-top: 2px; letter-spacing: 0.06em; text-transform: uppercase; }
+
+  .counters { display: flex; gap: 8px; flex-shrink: 0; }
+  .count-badge {
+    font-family: 'Helvetica Neue', sans-serif; font-size: 0.68rem;
+    padding: 3px 10px; border-radius: 12px;
+  }
+  .cnt-reseau  { background: rgba(255,100,100,0.15); color: #ff8a80; border: 1px solid rgba(255,100,100,0.2); }
+  .cnt-cafe    { background: rgba(245,166,35,0.12);  color: #f5a623;  border: 1px solid rgba(245,166,35,0.2); }
+  .cnt-edf     { background: rgba(79,195,247,0.12);  color: #4fc3f7;  border: 1px solid rgba(79,195,247,0.2); }
+
+  #map { flex: 1; }
+
+  /* ── Legend panel ── */
+  #legend {
+    position: absolute;
+    bottom: 28px;
+    right: 12px;
+    background: rgba(20,20,20,0.93);
+    border: 1px solid #2e2e2e;
+    border-radius: 10px;
+    padding: 14px 16px;
+    z-index: 1000;
+    min-width: 210px;
+    font-family: 'Helvetica Neue', sans-serif;
+  }
+  #legend h2 { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; color: #555; margin-bottom: 10px; font-weight: normal; }
+  .leg-section { margin-bottom: 12px; }
+  .leg-section:last-child { margin-bottom: 0; }
+  .leg-section-title { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: #444; margin-bottom: 6px; }
+  .leg-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.75rem; color: #bbb;
+    padding: 3px 0;
+    cursor: pointer; user-select: none; transition: color 0.15s;
+    border-radius: 4px;
+  }
+  .leg-row:hover { color: #f0ece3; }
+  .leg-row.off { opacity: 0.3; }
+  .leg-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+  .leg-sep { height: 1px; background: #2a2a2a; margin: 8px 0; }
+
+  #status {
+    position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,20,20,0.92); border: 1px solid #333;
+    padding: 7px 16px; border-radius: 20px;
+    font-family: 'Helvetica Neue', sans-serif; font-size: 0.72rem; color: #888;
+    z-index: 1000; white-space: nowrap; transition: opacity 0.6s;
+  }
+  #status.hidden { opacity: 0; pointer-events: none; }
+
+  .leaflet-popup-content-wrapper { background: #1e1e1e; border: 1px solid #333; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.6); color: #f0ece3; }
+  .leaflet-popup-tip { background: #1e1e1e; }
+  .leaflet-popup-content { margin: 11px 14px; }
+  .popup-inner { padding-left: 10px; }
+  .popup-reseau { border-left: 3px solid #ff8a80; }
+  .popup-cafe   { border-left: 3px solid #f5a623; }
+  .popup-edf    { border-left: 3px solid #4fc3f7; }
+  .popup-type { font-family: 'Helvetica Neue', sans-serif; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: #666; margin-bottom: 3px; }
+  .popup-name { font-size: 0.9rem; font-weight: bold; margin-bottom: 2px; }
+  .popup-addr { font-family: 'Helvetica Neue', sans-serif; font-size: 0.72rem; color: #888; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>Cafés de villages &amp; Énergies renouvelables</h1>
+    <p>France rurale — données croisées</p>
+  </div>
+  <div class="counters">
+    <span class="count-badge cnt-reseau" id="cnt-reseau">— cafés réseau</span>
+    <span class="count-badge cnt-cafe"   id="cnt-cafe">— cafés villages</span>
+    <span class="count-badge cnt-edf"    id="cnt-edf">25 sites EDF</span>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<div id="legend">
+  <h2>Légende</h2>
+
+  <div class="leg-section">
+    <div class="leg-section-title">Cafés</div>
+    <div class="leg-row" id="leg-reseau" onclick="toggleLayer('reseau')">
+      <div class="leg-dot" style="background:#ff8a80"></div> Cafés du réseau
+    </div>
+    <div class="leg-row" id="leg-cafe" onclick="toggleLayer('cafe')">
+      <div class="leg-dot" style="background:#f5a623"></div> Dernier café du village
+    </div>
+  </div>
+
+  <div class="leg-sep"></div>
+
+  <div class="leg-section">
+    <div class="leg-section-title">EDF Renouvelables</div>
+    <div class="leg-row" id="leg-eol" onclick="toggleLayer('eol')">
+      <div class="leg-dot" style="background:#4fc3f7"></div> Éolien terrestre
+    </div>
+    <div class="leg-row" id="leg-mer" onclick="toggleLayer('mer')">
+      <div class="leg-dot" style="background:#0288d1"></div> Éolien en mer
+    </div>
+    <div class="leg-row" id="leg-sol" onclick="toggleLayer('sol')">
+      <div class="leg-dot" style="background:#ffd54f"></div> Solaire
+    </div>
+  </div>
+</div>
+
+<div id="status">⏳ Géolocalisation en cours…</div>
+
+<script>
+const map = L.map('map', { center: [46.8, 2.3], zoom: 6, zoomControl: true });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© OpenStreetMap © CARTO', subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+// Layer groups
+const reseauLayer = L.layerGroup().addTo(map);
+const cafeLayer   = L.layerGroup().addTo(map);
+const eolLayer    = L.layerGroup().addTo(map);
+const merLayer    = L.layerGroup().addTo(map);
+const solLayer    = L.layerGroup().addTo(map);
+
+const layerMap = { reseau: reseauLayer, cafe: cafeLayer, eol: eolLayer, mer: merLayer, sol: solLayer };
+const visibility = { reseau: true, cafe: true, eol: true, mer: true, sol: true };
+
+function toggleLayer(key) {
+  visibility[key] = !visibility[key];
+  visibility[key] ? layerMap[key].addTo(map) : map.removeLayer(layerMap[key]);
+  document.getElementById('leg-' + key).classList.toggle('off', !visibility[key]);
+}
+
+function makeIcon(color, emoji) {
+  return L.divIcon({
+    className: '',
+    html: `<div style="width:26px;height:26px;border-radius:50%;background:${color};border:2px solid rgba(255,255,255,0.25);display:flex;align-items:center;justify-content:center;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,0.55);cursor:pointer;">${emoji}</div>`,
+    iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -15]
+  });
+}
+
+const icons = {
+  reseau: makeIcon('#c62828', '☕'),
+  cafe:   makeIcon('#e65100', '☕'),
+  eol:    makeIcon('#0277bd', '💨'),
+  mer:    makeIcon('#01579b', '🌊'),
+  sol:    makeIcon('#f9a825', '☀️'),
+};
+
+// ── Réseau cafés (with addresses) ──────────────────────────────────────────
+const reseauCafes = [
+  { name: "Association Café Loisirs", addr: "2700 route de Voissant, Miribel-les-Échelles" },
+  { name: "Le Mori'Vie",              addr: "6 Grande Rue, Moriville" },
+  { name: "Le Gigourit",              addr: "1 place de la mairie, Villognon" },
+  { name: "Cottance Café",            addr: "9 rue de la Halle, Cottance" },
+  { name: "Casa Vostra",              addr: "24 rue de l'église, Oyeu" },
+  { name: "Mère et Fille",            addr: "455 rue André Parisy, Céaux" },
+  { name: "Bistrot La Riboule",       addr: "24 chemin de Genève, Riotord" },
+  { name: "Copains d'Après",          addr: "41 grande rue, Léré" },
+  { name: "Au Bord Du Bahus",         addr: "cœur de bourg, Aspin" },
+  { name: "Le Tiki Vendéen",          addr: "1 bis rue de Mainclaye, Corpe" },
+  { name: "Au Cher'Café",             addr: "13 rue Albert Prieur, Cherré" },
+  { name: "Auberge du Castel",        addr: "87 rue Louis Le Pieux, Sénergues" },
+  { name: "Le Gwenn Ha Du",           addr: "10 grande rue, Bon-Repose-sur-Blavet" },
+  { name: "Association Tous Ô Caf'",  addr: "rue de la mairie, Cadalen" },
+  { name: "Amis du Château de Latour",addr: "Latour-sur-Sorgues, Marnhagues-et-Latour" },
+  { name: "Bistrot des Bornes",       addr: "66 place de la Mairie, Menthonnex-en-Bornes" },
+  { name: "Le Faitout de Canaules",   addr: "6 rue de la poste, Canaules-et-Argentières" },
+  { name: "PaNa'Café",               addr: "63 route de Sorbier, Parves-et-Nattages" },
+  { name: "Saint-Andeux",             addr: "Saint-Andeux, Côte-d'Or" },
+  { name: "Au RDV Nogentais",         addr: "12 rue de la Mairie, Nogent-le-Bernard" },
+  { name: "Mike Navilloz",            addr: "17 route de St-Jean, Chaumont" },
+  { name: "Charlène Valdenaire",      addr: "6 rue de la République, Charleville" },
+  { name: "La Briqueterie du Médoc",  addr: "3 route de Carcans, Listrac-Médoc" },
+];
+
+// ── Village cafés (commune list) ────────────────────────────────────────────
+const rawCafes = [
+  ["Thodure","38"],["Cottance","42"],["Pouilly-Les-Feurs","42"],["Priay","01"],
+  ["Thelis-La-Combe","42"],["Laboule","07"],["Chatillon","03"],["Le Perier","38"],
+  ["Saint-sauveur-gouvernet","26"],["Riotord","43"],["Neuveglise sur Truyère","15"],
+  ["Orzilhac","43"],["Les Echelles","73"],["Saint-Laure","63"],["Bresnay","03"],
+  ["Tiranges","43"],["Parves-Et-Nattages","01"],["Marcillat","63"],["Thélus","62"],
+  ["Champcella","05"],["Boulages","10"],["Ferreux Quincey","10"],["Contrisson","55"],
+  ["Dalem","57"],["La Neuville Aux Joutes","08"],["Moriville","88"],["Trigny","51"],
+  ["Rigny le Ferron","10"],["Saint-Clément","54"],["Folkling","57"],["Luttange","57"],
+  ["Técou","81"],["Saleich","31"],["Caillac","46"],["Montferrier","09"],["Vaylats","46"],
+  ["Vieussan","34"],["Caumont","09"],["Lacrouzette","81"],["Lortet","65"],
+  ["Saint-Izaire","12"],["Gignac","46"],["Cadalen","81"],["Marnhagues-et-Latour","12"],
+  ["Saint-Paul-sur-Save","31"],["Sénergues","12"],["Saint-Sever-de-Rustan","65"],
+  ["Thil","31"],["Ceaux","50"],["La Frenaye","76"],["Denestanville","76"],
+  ["Incarville","27"],["Auzouville sur Ry","76"],["Sainte-Marie-Du-Mont","50"],
+  ["Pressagny-L'Orgueilleux","27"],["Glanges","87"],["Granzay-Gript","79"],
+  ["Châtelus-Malvaleix","23"],["Villognon","16"],["Rilhac Lastours","87"],
+  ["Lapleau","19"],["Cressat","23"],["Champs Romain","24"],["Siorac de Ribérac","24"],
+  ["Navailles Angos","64"],["Lestiac-sur-Garonne","33"],["Saint-Remy-sur-Lidoire","24"],
+  ["Bosdarros","64"],["Sarran","19"],["Vouleme","86"],["Brach","33"],
+  ["Mévoisins","28"],["Pontgouin","28"],["La Chapelle Saint André","58"],
+  ["Mercey-le-Grand","25"],["Lurcy le Bourg","58"],["Menou","58"],["Montcenis","71"],
+  ["Montholier","39"],["Dracy-Lès-Couches","71"],["Froideconche","70"],["Senozan","71"],
+  ["Bellechaume","89"],["Goulien","29"],["Plougras","22"],["Saint Connan","22"],
+  ["L'Hermitage Lorge","22"],["Saint Martin sur Oust","56"],["Saint-Gerand","56"],
+  ["Grâce-Uzel","22"],["Curzon","85"],["Angrie","49"],["Saint-Vincent-des-Landes","44"],
+  ["Champagné les Marais","85"],["Neuilly le Vendin","53"],["Malville","44"],
+  ["Aviré","49"],["Corpe","85"],["Nogent Le Bernard","72"],["Ancinnes","72"],
+  ["Les Molières","91"]
+];
+
+// ── EDF sites ────────────────────────────────────────────────────────────────
+const edfSites = [
+  { name: "Parc éolien de Sète-en-Vimeu",          lat: 50.03, lng: 1.58,  tech: "eol" },
+  { name: "Parc éolien de Ally-Mercoeur",           lat: 45.28, lng: 3.35,  tech: "eol" },
+  { name: "Parc éolien de la Plaine Vendômoise",    lat: 47.75, lng: 1.05,  tech: "eol" },
+  { name: "Parc éolien de Fruges",                  lat: 50.52, lng: 2.12,  tech: "eol" },
+  { name: "Parc éolien de Bernay-Saint-Martin",     lat: 45.95, lng: -0.48, tech: "eol" },
+  { name: "Parc éolien des Quatre Seigneurs",       lat: 43.71, lng: 3.87,  tech: "eol" },
+  { name: "Parc éolien de Vendée",                  lat: 46.67, lng: -1.43, tech: "eol" },
+  { name: "Parc éolien des Crêtes Préardennaises",  lat: 49.72, lng: 4.65,  tech: "eol" },
+  { name: "Parc éolien de Vron",                    lat: 50.31, lng: 1.73,  tech: "eol" },
+  { name: "Parc éolien de Bouin",                   lat: 46.97, lng: -2.00, tech: "eol" },
+  { name: "Parc éolien de Haute-Luce",              lat: 45.67, lng: 6.52,  tech: "eol" },
+  { name: "Parc éolien de Saint-Brieuc",            lat: 48.72, lng: -2.58, tech: "mer" },
+  { name: "Parc éolien de Courseulles",             lat: 49.38, lng: -0.45, tech: "mer" },
+  { name: "Parc éolien de Noirmoutier",             lat: 47.00, lng: -2.27, tech: "mer" },
+  { name: "Centrale solaire de Cestas",             lat: 44.75, lng: -0.73, tech: "sol" },
+  { name: "Centrale solaire de Massangis",          lat: 47.63, lng: 3.97,  tech: "sol" },
+  { name: "Centrale solaire de Toul-Rosières",      lat: 48.67, lng: 5.90,  tech: "sol" },
+  { name: "Centrale solaire de Gardanne",           lat: 43.46, lng: 5.47,  tech: "sol" },
+  { name: "Centrale solaire d'Arles",               lat: 43.68, lng: 4.63,  tech: "sol" },
+  { name: "Centrale solaire de Liévin",             lat: 50.42, lng: 2.78,  tech: "sol" },
+  { name: "Centrale solaire de Narbonne",           lat: 43.18, lng: 3.00,  tech: "sol" },
+  { name: "Centrale solaire de Landes",             lat: 43.93, lng: -0.88, tech: "sol" },
+  { name: "Centrale solaire d'Avignon",             lat: 43.95, lng: 4.81,  tech: "sol" },
+  { name: "Centrale solaire de Gabardan",           lat: 44.05, lng: -0.20, tech: "sol" },
+  { name: "Centrale solaire de Perpignan",          lat: 42.68, lng: 2.89,  tech: "sol" },
+];
+
+const techLabel = { eol: "Éolien terrestre", mer: "Éolien en mer", sol: "Solaire" };
+
+// Place EDF markers
+edfSites.forEach(s => {
+  const layer = s.tech === 'eol' ? eolLayer : s.tech === 'mer' ? merLayer : solLayer;
+  L.marker([s.lat, s.lng], { icon: icons[s.tech] })
+    .bindPopup(`<div class="popup-inner popup-edf">
+      <div class="popup-type">EDF Renouvelables · ${techLabel[s.tech]}</div>
+      <div class="popup-name">${s.name}</div>
+    </div>`).addTo(layer);
+});
+
+// ── Geocode réseau cafés via BAN (address search) ────────────────────────────
+const statusEl = document.getElementById('status');
+let doneCount = 0;
+const totalItems = reseauCafes.length + rawCafes.length;
+
+function updateStatus() {
+  doneCount++;
+  statusEl.textContent = `⏳ Géolocalisation… ${doneCount}/${totalItems}`;
+  if (doneCount === totalItems) {
+    document.getElementById('cnt-reseau').textContent = `${reseauLayer.getLayers().length} cafés réseau`;
+    document.getElementById('cnt-cafe').textContent   = `${cafeLayer.getLayers().length} cafés villages`;
+    statusEl.textContent = `✓ Prêt — ${reseauLayer.getLayers().length + cafeLayer.getLayers().length} cafés localisés`;
+    setTimeout(() => statusEl.classList.add('hidden'), 3500);
+  }
+}
+
+async function geocodeAddress(cafe) {
+  const q = encodeURIComponent(cafe.addr);
+  try {
+    const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${q}&limit=1`);
+    const data = await res.json();
+    if (data.features && data.features.length > 0) {
+      const [lng, lat] = data.features[0].geometry.coordinates;
+      L.marker([lat, lng], { icon: icons.reseau })
+        .bindPopup(`<div class="popup-inner popup-reseau">
+          <div class="popup-type">Café du réseau</div>
+          <div class="popup-name">${cafe.name}</div>
+          <div class="popup-addr">${cafe.addr}</div>
+        </div>`).addTo(reseauLayer);
+    }
+  } catch(e) {}
+  updateStatus();
+}
+
+async function geocodeCommune(nom, dept) {
+  try {
+    const res = await fetch(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(nom)}&codeDepartement=${dept}&fields=nom,centre&format=json&geometry=centre&limit=1`);
+    const data = await res.json();
+    if (data && data.length > 0 && data[0].centre) {
+      const [lng, lat] = data[0].centre.coordinates;
+      L.marker([lat, lng], { icon: icons.cafe })
+        .bindPopup(`<div class="popup-inner popup-cafe">
+          <div class="popup-type">Dernier café du village</div>
+          <div class="popup-name">${nom}</div>
+          <div class="popup-addr">Département ${dept}</div>
+        </div>`).addTo(cafeLayer);
+    }
+  } catch(e) {}
+  updateStatus();
+}
+
+async function geocodeAll() {
+  // Réseau cafés: batch of 5
+  for (let i = 0; i < reseauCafes.length; i++) {
+    geocodeAddress(reseauCafes[i]);
+    if (i % 5 === 4) await new Promise(r => setTimeout(r, 150));
+  }
+  // Village cafés: batch of 10
+  for (let i = 0; i < rawCafes.length; i++) {
+    geocodeCommune(rawCafes[i][0], rawCafes[i][1]);
+    if (i % 10 === 9) await new Promise(r => setTimeout(r, 200));
+  }
+}
+
+geocodeAll();
+</script>
+</body>
+</html>
